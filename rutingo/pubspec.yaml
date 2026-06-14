@@ -1,0 +1,65 @@
+name: rutingo
+description: "A new Flutter project."
+publish_to: 'none'
+
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.11.5
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # UI & Icons
+  cupertino_icons: ^1.0.8
+  google_fonts: ^6.1.0
+  material_symbols_icons: ^4.2798.0
+  
+  # State Management
+  flutter_bloc: ^8.1.6
+  
+  # Dependency Injection
+  get_it: ^7.6.0
+  
+  # Navigation
+  go_router: ^13.2.0
+  
+  # Database & Local Storage
+  sqflite: ^2.3.1
+  sqflite_common_ffi: ^2.3.4
+  hive_flutter: ^1.1.0
+  
+  # Notifications & Alarms
+  flutter_local_notifications: ^17.1.0
+  android_alarm_manager_plus: ^5.0.0
+  
+  # Charts & Visualization
+  fl_chart: ^0.68.0
+  
+  # Utilities
+  intl: ^0.19.0
+  path: ^1.9.1
+  uuid: ^4.0.0
+  equatable: ^2.0.5
+  audioplayers: ^5.0.0
+  path_provider: ^2.1.1
+  share_plus: ^7.2.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+  flutter_lints: ^6.0.0
+  flutter_launcher_icons: ^0.13.1
+
+flutter_launcher_icons:
+  android: "launcher_icon"
+  ios: true
+  image_path: "assets/images/app_icon.png"
+  min_sdk_android: 21
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/images/
