@@ -3,6 +3,8 @@ import 'package:intl/intl.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../core/constants/app_colors.dart';
 import 'today_cubit.dart';
+import 'today_state.dart';
+import '../widgets/app_bottom_nav.dart';
 
 class TodayScreen extends StatefulWidget {
   const TodayScreen({super.key});
@@ -12,381 +14,519 @@ class TodayScreen extends StatefulWidget {
 }
 
 class _TodayScreenState extends State<TodayScreen> {
-  late DateTime today;
-
-  @override
-  void initState() {
-    super.initState();
-    today = DateTime.now();
-    // Cubit will load data via BlocProvider in main
-  }
-
-  // data is provided by TodayCubit
+  final DateTime _today = DateTime.now();
 
   @override
   Widget build(BuildContext context) {
-    String dayName = DateFormat('EEEE', 'id_ID').format(today);
-    String dateStr = DateFormat('d MMMM yyyy', 'id_ID').format(today);
+    final dayName = DateFormat('EEEE', 'id_ID').format(_today);
+    final dateStr = DateFormat('d MMMM yyyy', 'id_ID').format(_today);
 
     return Scaffold(
-      drawer: _buildDrawer(),
-      body: Stack(
+      backgroundColor: AppColors.surface,
+      body: Column(
         children: [
-          // Main Content
-          SafeArea(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.only(bottom: 100),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const SizedBox(height: 16),
-                    // Header
-                    _buildHeader(),
-                    const SizedBox(height: 20),
-                    // Greeting & Streak Badge
-                    _buildGreetingRow(dayName, dateStr),
-                    const SizedBox(height: 24),
-                    // Progress Ring
-                    _buildProgressRing(),
-                    const SizedBox(height: 24),
-                    // Today's Activities
-                    _buildActivityList(),
-                    const SizedBox(height: 40),
-                  ],
-                ),
-              ),
+          // ── Header indigo ──────────────────────────────────────
+          _TodayHeader(dayName: dayName, dateStr: dateStr),
+
+          // ── Content ────────────────────────────────────────────
+          Expanded(
+            child: BlocBuilder<TodayCubit, TodayState>(
+              builder: (context, state) {
+                if (state.status == TodayStatus.loading) {
+                  return const Center(
+                    child: CircularProgressIndicator(color: AppColors.accent),
+                  );
+                }
+                if (state.status == TodayStatus.error) {
+                  return _ErrorState(message: state.errorMessage ?? '');
+                }
+                return RefreshIndicator(
+                  color: AppColors.accent,
+                  onRefresh: () => context.read<TodayCubit>().loadToday(),
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 100),
+                    children: [
+                      const SizedBox(height: 16),
+                      _ActivityList(state: state),
+                      const SizedBox(height: 16),
+                    ],
+                  ),
+                );
+              },
             ),
           ),
-          // FAB Button
-          Positioned(bottom: 80, right: 16, child: _buildFAB()),
-          // Bottom Navigation
-          Positioned(bottom: 0, left: 0, right: 0, child: _buildBottomNav()),
+
+          // ── Bottom nav ─────────────────────────────────────────
+          const AppBottomNav(current: NavTab.beranda),
         ],
       ),
     );
   }
+}
 
-  Widget _buildHeader() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Row(
-          children: [
-            Container(
-              decoration: BoxDecoration(
-                color: AppColors.primary.withAlpha((0.1 * 255).round()),
-                shape: BoxShape.circle,
-              ),
-              child: IconButton(
-                icon: const Icon(Icons.menu),
-                color: AppColors.primary,
-                onPressed: () => Scaffold.of(context).openDrawer(),
-              ),
-            ),
-            const SizedBox(width: 12),
-            const Text(
-              'RutinGo',
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF1A73E8),
-              ),
-            ),
-          ],
-        ),
-        Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            gradient: LinearGradient(
-              colors: [
-                AppColors.primary,
-                AppColors.primary.withAlpha((0.6 * 255).round()),
-              ],
-            ),
-          ),
-          child: const Icon(Icons.person, color: Colors.white),
-        ),
-      ],
-    );
-  }
+// ─── Header dengan progress ring ─────────────────────────────────────────────
 
-  Widget _buildGreetingRow(String dayName, String dateStr) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Halo, Selamat Pagi! 👋',
-              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                fontWeight: FontWeight.bold,
-                color: const Color(0xFF1A1D2E),
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              '$dayName, $dateStr',
-              style: Theme.of(
-                context,
-              ).textTheme.bodyMedium?.copyWith(color: const Color(0xFF7B8394)),
-            ),
-          ],
-        ),
-        // Streak Badge
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [Color(0xFFFCA5A5), Color(0xFFFCD34D)],
-            ),
-            borderRadius: BorderRadius.circular(20),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFFFCA5A5).withAlpha((0.3 * 255).round()),
-                blurRadius: 8,
-              ),
-            ],
-          ),
-          child: Row(
-            children: [
-              const Icon(
-                Icons.local_fire_department,
-                color: Colors.white,
-                size: 18,
-              ),
-              const SizedBox(width: 6),
-              Text(
-                '${context.watch<TodayCubit>().state.streak} hari',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 14,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
+class _TodayHeader extends StatelessWidget {
+  final String dayName;
+  final String dateStr;
 
-  Widget _buildProgressRing() {
-    final state = context.watch<TodayCubit>().state;
-    final progressPercentage = state.progressPercentage;
-    final color = progressPercentage >= 80
-        ? AppColors.success
-        : progressPercentage >= 40
-        ? AppColors.warning
-        : AppColors.danger;
+  const _TodayHeader({required this.dayName, required this.dateStr});
 
-    final motivationalText = progressPercentage >= 80
-        ? 'Luar biasa! 🎉'
-        : progressPercentage >= 40
-        ? 'Terus semangat! 💪'
-        : 'Ayo mulai kegiatanmu! 🚀';
+  @override
+  Widget build(BuildContext context) {
+    return BlocBuilder<TodayCubit, TodayState>(
+      builder: (context, state) {
+        final pct = state.progressPercentage;
+        final ringColor = pct >= 80
+            ? AppColors.success
+            : pct >= 40
+                ? AppColors.warning
+                : AppColors.accentLight;
 
-    return Container(
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF2F3F9),
-        borderRadius: BorderRadius.circular(32),
-      ),
-      child: Column(
-        children: [
-          Stack(
-            alignment: Alignment.center,
-            children: [
-              SizedBox(
-                width: 160,
-                height: 160,
-                child: CircularProgressIndicator(
-                  value: progressPercentage / 100,
-                  strokeWidth: 12,
-                  backgroundColor: Colors.white,
-                  valueColor: AlwaysStoppedAnimation<Color>(color),
-                ),
-              ),
-              Column(
-                mainAxisSize: MainAxisSize.min,
+        return Container(
+          color: AppColors.primary,
+          child: SafeArea(
+            bottom: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    '$progressPercentage%',
-                    style: const TextStyle(
-                      fontSize: 36,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF1A73E8),
-                    ),
+                  // Top row: nama + avatar
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Selamat datang 👋',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Colors.white.withAlpha(140),
+                            ),
+                          ),
+                          const Text(
+                            'RutinGo',
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ],
+                      ),
+                      // Streak badge
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 6),
+                        decoration: BoxDecoration(
+                          gradient: const LinearGradient(
+                            colors: [Color(0xFFFCA5A5), Color(0xFFFCD34D)],
+                          ),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.local_fire_department,
+                                color: Colors.white, size: 16),
+                            const SizedBox(width: 4),
+                            Text(
+                              '${state.streak} hari',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    motivationalText,
-                    style: const TextStyle(
+                    '$dayName, $dateStr',
+                    style: TextStyle(
                       fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                      color: Color(0xFF7B8394),
+                      color: Colors.white.withAlpha(120),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  // Progress ring + stats
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withAlpha(20),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Row(
+                      children: [
+                        // Ring
+                        SizedBox(
+                          width: 72,
+                          height: 72,
+                          child: Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              SizedBox(
+                                width: 72,
+                                height: 72,
+                                child: CircularProgressIndicator(
+                                  value: pct / 100,
+                                  strokeWidth: 7,
+                                  backgroundColor: Colors.white.withAlpha(40),
+                                  valueColor:
+                                      AlwaysStoppedAnimation<Color>(ringColor),
+                                  strokeCap: StrokeCap.round,
+                                ),
+                              ),
+                              Text(
+                                '$pct%',
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                pct == 100
+                                    ? 'Semua selesai! 🎉'
+                                    : pct >= 40
+                                        ? 'Terus semangat! 💪'
+                                        : 'Ayo mulai kegiatanmu! 🚀',
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.white,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                '${state.completedActivities} dari ${state.totalActivities} kegiatan selesai',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: Colors.white.withAlpha(160),
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              // Stat pills
+                              Row(
+                                children: [
+                                  _StatPill(
+                                    label: 'Selesai',
+                                    value: '${state.completedActivities}',
+                                    bg: Colors.white.withAlpha(30),
+                                    valueColor: const Color(0xFF6EE7B7),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  _StatPill(
+                                    label: 'Segera',
+                                    value:
+                                        '${state.totalActivities - state.completedActivities}',
+                                    bg: Colors.white.withAlpha(30),
+                                    valueColor: const Color(0xFFFCD34D),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
               ),
-            ],
+            ),
           ),
-          const SizedBox(height: 16),
+        );
+      },
+    );
+  }
+}
+
+class _StatPill extends StatelessWidget {
+  final String label;
+  final String value;
+  final Color bg;
+  final Color valueColor;
+
+  const _StatPill({
+    required this.label,
+    required this.value,
+    required this.bg,
+    required this.valueColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        children: [
           Text(
-            '${state.completedActivities} dari ${state.totalActivities} kegiatan selesai hari ini',
-            textAlign: TextAlign.center,
-            style: Theme.of(
-              context,
-            ).textTheme.bodyMedium?.copyWith(color: const Color(0xFF1A1D2E)),
+            value,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: valueColor,
+            ),
+          ),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 10,
+              color: Colors.white.withAlpha(160),
+            ),
           ),
         ],
       ),
     );
   }
+}
 
-  Widget _buildActivityList() {
-    final state = context.watch<TodayCubit>().state;
-    final items = state.items;
+// ─── Activity List ────────────────────────────────────────────────────────────
 
+class _ActivityList extends StatelessWidget {
+  final TodayState state;
+
+  const _ActivityList({required this.state});
+
+  @override
+  Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
+            const Text(
               'Kegiatan Hari Ini',
-              style: Theme.of(
-                context,
-              ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textPrimary,
+              ),
             ),
             TextButton(
-              onPressed: () => _navigateTo('/schedule'),
-              child: const Text('Lihat Semua'),
+              onPressed: () => Navigator.pushNamed(context, '/schedule'),
+              child: const Text(
+                'Lihat Semua',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: AppColors.accent,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ),
           ],
         ),
-        const SizedBox(height: 12),
-        if (items.isEmpty)
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: const Color(0xFFF7F8FC),
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: const Text(
-              'Tidak ada kegiatan hari ini. Tambahkan jadwal terlebih dahulu.',
-              style: TextStyle(color: Color(0xFF7B8394)),
-            ),
-          )
+        const SizedBox(height: 10),
+        if (state.items.isEmpty)
+          _EmptyActivities()
         else
-          for (var item in items)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: _buildActivityCard(
-                icon: Icons.event,
+          ...state.items.map((item) {
+            final isDone = item.id != null &&
+                state.completedItemIds.contains(item.id);
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: _ActivityCard(
                 itemId: item.id,
                 title: item.title,
                 time: item.startTime,
-                isDone:
-                    item.id != null && state.completedItemIds.contains(item.id),
+                duration: item.durationMinutes,
+                iconName: item.iconName,
+                colorHex: item.colorHex,
+                isDone: isDone,
               ),
-            ),
+            );
+          }),
       ],
     );
   }
+}
 
-  Widget _buildActivityCard({
-    required IconData icon,
-    required int? itemId,
-    required String title,
-    required String time,
-    required bool isDone,
-  }) {
-    final statusColor = isDone ? AppColors.success : const Color(0xFF7B8394);
-    final statusText = isDone ? '✓ Selesai' : '⏱ Mendatang';
-    final bgColor = isDone ? const Color(0xFFF0F9FF) : const Color(0xFFFAFAFA);
-
+class _EmptyActivities extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(16),
+      width: double.infinity,
+      padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
-        color: bgColor,
+        color: AppColors.cardSurface,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isDone
-              ? AppColors.success.withAlpha((0.2 * 255).round())
-              : const Color(0xFFECEEF3),
-        ),
+        border: Border.all(color: AppColors.border, width: 0.5),
+      ),
+      child: Column(
+        children: [
+          Icon(Icons.calendar_today_outlined,
+              size: 40, color: AppColors.accent.withAlpha(120)),
+          const SizedBox(height: 10),
+          const Text(
+            'Tidak ada kegiatan hari ini',
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Tambahkan jadwal terlebih dahulu.',
+            style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+          ),
+          const SizedBox(height: 14),
+          FilledButton.icon(
+            onPressed: () => Navigator.pushNamed(context, '/schedule'),
+            icon: const Icon(Icons.add, size: 16),
+            label: const Text('Tambah Jadwal'),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.accent,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              textStyle: const TextStyle(
+                  fontSize: 13, fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ActivityCard extends StatelessWidget {
+  final int? itemId;
+  final String title;
+  final String time;
+  final int duration;
+  final String? iconName;
+  final String? colorHex;
+  final bool isDone;
+
+  const _ActivityCard({
+    required this.itemId,
+    required this.title,
+    required this.time,
+    required this.duration,
+    required this.iconName,
+    required this.colorHex,
+    required this.isDone,
+  });
+
+  Color get _cardBg => isDone ? AppColors.successBg : AppColors.cardSurface;
+  Color get _borderColor =>
+      isDone ? AppColors.success.withAlpha(60) : AppColors.border;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: _cardBg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: _borderColor, width: 0.5),
       ),
       child: Row(
         children: [
+          // Ikon kategori
           Container(
-            width: 48,
-            height: 48,
+            width: 44,
+            height: 44,
             decoration: BoxDecoration(
-              color: isDone ? AppColors.successBg : const Color(0xFFF3F4F6),
-              shape: BoxShape.circle,
+              color: _iconBg,
+              borderRadius: BorderRadius.circular(12),
             ),
-            child: Icon(icon, color: statusColor),
+            child: Icon(_iconData, color: _iconColor, size: 22),
           ),
-          const SizedBox(width: 16),
+          const SizedBox(width: 12),
+          // Info
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   title,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  time,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: const Color(0xFF7B8394),
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: isDone
+                        ? AppColors.successText
+                        : AppColors.textPrimary,
+                    decoration:
+                        isDone ? TextDecoration.lineThrough : null,
+                    decorationColor: AppColors.successText,
                   ),
                 ),
+                const SizedBox(height: 3),
+                Row(
+                  children: [
+                    Icon(Icons.access_time,
+                        size: 11, color: AppColors.textSecondary),
+                    const SizedBox(width: 3),
+                    Text(
+                      '$time  •  $duration menit',
+                      style: const TextStyle(
+                          fontSize: 11, color: AppColors.textSecondary),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                // Badge status
+                _StatusBadge(isDone: isDone),
               ],
             ),
           ),
+          const SizedBox(width: 8),
+          // Tombol aksi
           if (isDone)
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              width: 36,
+              height: 36,
               decoration: BoxDecoration(
-                color: statusColor.withAlpha((0.1 * 255).round()),
-                borderRadius: BorderRadius.circular(12),
+                color: AppColors.success.withAlpha(30),
+                borderRadius: BorderRadius.circular(10),
               ),
-              child: Text(
-                statusText,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: statusColor,
-                ),
-              ),
+              child: const Icon(Icons.check,
+                  color: AppColors.success, size: 20),
             )
           else
-            FilledButton.icon(
+            FilledButton(
               onPressed: itemId == null
                   ? null
-                  : () => context.read<TodayCubit>().markDone(itemId),
-              icon: const Icon(Icons.check, size: 16),
-              label: const Text('Selesai'),
+                  : () => context.read<TodayCubit>().markDone(itemId!),
               style: FilledButton.styleFrom(
                 backgroundColor: AppColors.primary,
                 foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                visualDensity: VisualDensity.compact,
-                textStyle: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
                 ),
+                padding: const EdgeInsets.symmetric(
+                    horizontal: 12, vertical: 8),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: const Text(
+                'Selesai',
+                style: TextStyle(
+                    fontSize: 12, fontWeight: FontWeight.w600),
               ),
             ),
         ],
@@ -394,150 +534,123 @@ class _TodayScreenState extends State<TodayScreen> {
     );
   }
 
-  Widget _buildFAB() {
-    return Container(
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFF1A73E8), Color(0xFFC084FC)],
+  Color get _iconBg {
+    if (colorHex != null) {
+      try {
+        return Color(
+            int.parse(colorHex!.replaceFirst('#', '0xFF')));
+      } catch (_) {}
+    }
+    return AppColors.bgTidur;
+  }
+
+  Color get _iconColor => isDone ? AppColors.success : AppColors.accent;
+
+  IconData get _iconData {
+    switch (iconName) {
+      case 'wb_sunny':
+        return Icons.wb_sunny_outlined;
+      case 'fitness_center':
+        return Icons.fitness_center;
+      case 'self_improvement':
+        return Icons.self_improvement;
+      case 'menu_book':
+        return Icons.menu_book;
+      case 'mosque':
+        return Icons.mosque;
+      case 'restaurant':
+        return Icons.restaurant;
+      case 'shower':
+        return Icons.shower;
+      case 'alarm':
+        return Icons.alarm;
+      case 'work':
+        return Icons.work_outline;
+      case 'directions_run':
+        return Icons.directions_run;
+      default:
+        return Icons.task_alt;
+    }
+  }
+}
+
+class _StatusBadge extends StatelessWidget {
+  final bool isDone;
+
+  const _StatusBadge({required this.isDone});
+
+  @override
+  Widget build(BuildContext context) {
+    if (isDone) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        decoration: BoxDecoration(
+          color: AppColors.success.withAlpha(30),
+          borderRadius: BorderRadius.circular(20),
         ),
-        shape: BoxShape.circle,
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF1A73E8).withAlpha((0.3 * 255).round()),
-            blurRadius: 12,
+        child: const Text(
+          'Selesai',
+          style: TextStyle(
+            fontSize: 10,
+            fontWeight: FontWeight.w600,
+            color: AppColors.successText,
           ),
-        ],
-      ),
-      child: FloatingActionButton(
-        onPressed: () => _navigateTo('/schedule'),
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        child: const Icon(Icons.add, color: Colors.white),
-      ),
-    );
-  }
-
-  Widget _buildBottomNav() {
+        ),
+      );
+    }
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
-        color: Colors.white,
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF6B7AFF).withAlpha((0.1 * 255).round()),
-            blurRadius: 20,
-          ),
-        ],
+        color: AppColors.warningBg,
+        borderRadius: BorderRadius.circular(20),
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
-        children: [
-          _buildNavItem(Icons.today, 'Hari Ini', true, onTap: () {}),
-          _buildNavItem(
-            Icons.calendar_month,
-            'Jadwal',
-            false,
-            onTap: () => _navigateTo('/schedule'),
-          ),
-          _buildNavItem(
-            Icons.analytics,
-            'Progres',
-            false,
-            onTap: () => _navigateTo('/progress'),
-          ),
-          _buildNavItem(
-            Icons.settings,
-            'Pengaturan',
-            false,
-            onTap: () => _navigateTo('/settings'),
-          ),
-        ],
+      child: const Text(
+        'Segera',
+        style: TextStyle(
+          fontSize: 10,
+          fontWeight: FontWeight.w600,
+          color: AppColors.warningText,
+        ),
       ),
     );
   }
+}
 
-  void _navigateTo(String route) {
-    Navigator.pushNamed(context, route);
-  }
+// ─── Error & Empty ────────────────────────────────────────────────────────────
 
-  Widget _buildDrawer() {
-    return Drawer(
-      child: ListView(
-        padding: EdgeInsets.zero,
-        children: [
-          UserAccountsDrawerHeader(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [AppColors.primary, AppColors.primary.withAlpha(150)],
-              ),
-            ),
-            accountName: const Text('RutinGo User'),
-            accountEmail: const Text('rutin@go.id'),
-            currentAccountPicture: const CircleAvatar(
-              backgroundColor: Colors.white,
-              child: Icon(Icons.person, color: AppColors.primary),
-            ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.today),
-            title: const Text('Hari Ini'),
-            onTap: () => Navigator.pop(context),
-          ),
-          ListTile(
-            leading: const Icon(Icons.calendar_month),
-            title: const Text('Jadwal'),
-            onTap: () {
-              Navigator.pop(context);
-              _navigateTo('/schedule');
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.analytics),
-            title: const Text('Progres'),
-            onTap: () {
-              Navigator.pop(context);
-              _navigateTo('/progress');
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.settings),
-            title: const Text('Pengaturan'),
-            onTap: () {
-              Navigator.pop(context);
-              _navigateTo('/settings');
-            },
-          ),
-        ],
-      ),
-    );
-  }
+class _ErrorState extends StatelessWidget {
+  final String message;
 
-  Widget _buildNavItem(
-    IconData icon,
-    String label,
-    bool isActive, {
-    VoidCallback? onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
+  const _ErrorState({required this.message});
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
+        padding: const EdgeInsets.all(28),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              icon,
-              color: isActive ? AppColors.primary : const Color(0xFF7B8394),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              label,
+            const Icon(Icons.error_outline, size: 48, color: AppColors.danger),
+            const SizedBox(height: 12),
+            const Text(
+              'Gagal memuat data',
               style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-                color: isActive ? AppColors.primary : const Color(0xFF7B8394),
-              ),
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary),
+            ),
+            const SizedBox(height: 6),
+            Text(message,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                    fontSize: 13, color: AppColors.textSecondary)),
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: () => context.read<TodayCubit>().loadToday(),
+              style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.accent),
+              child: const Text('Coba Lagi'),
             ),
           ],
         ),
